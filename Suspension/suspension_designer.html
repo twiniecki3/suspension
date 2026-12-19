@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suspension network designer</title>
+<style>
+  :root {
+    --surface: #ffffff; --panel: #f7f7f5; --line: #e3e3e0; --ink: #191919; --ink2: #666666; --ink3: #9a9a9a;
+    --accent: #257de0; --err: #c62828; --err-bg: #fdecea; --warn: #8a5a00; --warn-bg: #fff4dc;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 13px; color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--surface); }
+  button, input, select { font: inherit; color: inherit; }
+  #app { display: grid; grid-template-columns: minmax(470px, 40%) 1fr; height: 100vh; min-height: 640px; }
+
+  /* ---- left panel ---- */
+  #left { display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--line); min-height: 0; }
+  header { padding: 10px 14px 4px; }
+  h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  .sub { color: var(--ink2); font-size: 12px; }
+  #diagramWrap { padding: 4px 10px 0; }
+  #diagram { width: 100%; height: auto; display: block; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  .hint { color: var(--ink2); font-size: 11.5px; padding: 4px 14px 0; }
+  .slotbg { fill: transparent; }
+  .node line { stroke: #191919; stroke-width: 2; }
+  .node .nlabel { font-size: 12px; fill: #191919; }
+  .node .nlabel.strong { font-weight: 700; }
+  .node.unused line { stroke: #d4d4d4; stroke-dasharray: 4 4; }
+  .node.unused .nlabel { fill: #b5b5b5; }
+  .node.floating line { stroke: var(--err); }
+  .node.floating .nlabel { fill: var(--err); font-weight: 700; }
+  .hatch line { stroke: #8a8a8a; stroke-width: 1; }
+  .inarrow path { stroke: var(--accent); stroke-width: 1.6; fill: none; }
+  .el .hit { fill: transparent; }
+  .el .sym line, .el .sym path { stroke: #191919; stroke-width: 1.6; fill: none; }
+  .el .sym .thick { stroke-width: 3; }
+  .el .sym .fly { fill: #191919; stroke: none; }
+  .el .dot { fill: #191919; }
+  .el .elabel { font-size: 10.5px; font-weight: 650; fill: #191919; }
+  .el .evalue { font-size: 10px; fill: #666; }
+  .el.hl .hit { fill: rgba(37,125,224,0.08); }
+  .el.hl .sym line, .el.hl .sym path { stroke: var(--accent); }
+  .el.hl .sym .fly, .el.hl .dot { fill: var(--accent); }
+
+  .listHead { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px 4px; font-weight: 650; }
+  .listHead .count { color: var(--ink2); font-weight: 400; margin-left: 6px; }
+  #elements { flex: 1; overflow-y: auto; padding: 0 10px 6px; min-height: 0; }
+  .erow { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; }
+  .erow.hl { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .line1, .line2 { display: flex; align-items: center; gap: 6px; }
+  .line2 { margin-top: 5px; }
+  .badge { font-weight: 700; min-width: 22px; }
+  select, input[type=text] { border: 1px solid #cfcfcb; border-radius: 5px; background: #fff; padding: 3px 5px; height: 26px; }
+  select.type { width: 116px; }
+  select.node { width: 62px; }
+  .ports { display: inline-flex; align-items: center; gap: 3px; }
+  .dash { color: var(--ink3); }
+  .startl { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+  input.start { width: 82px; text-align: right; }
+  .unit { color: var(--ink2); width: 32px; }
+  input.bad { border-color: var(--err); background: var(--err-bg); }
+  .slider { flex: 1; min-width: 90px; accent-color: var(--accent); }
+  .lo { color: var(--ink3); font-size: 10.5px; }
+  .mult { width: 50px; text-align: right; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .cur { width: 118px; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  button { border: 1px solid #cfcfcb; background: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer; height: 28px; }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.mini { height: 24px; padding: 0 6px; font-size: 11.5px; }
+  button.del { color: var(--ink2); }
+  button.del:hover { color: var(--err) !important; border-color: var(--err) !important; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { color: #fff; filter: brightness(1.08); }
+  button.armed { border-color: var(--err); color: var(--err); }
+  .leftFoot { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }
+  .leftFoot .grow { flex: 1; }
+
+  /* ---- right panel ---- */
+  #right { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 12px; gap: 8px; }
+  #controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .ctl { display: inline-flex; align-items: center; gap: 5px; color: var(--ink2); }
+  .ctl input { width: 70px; text-align: right; color: var(--ink); }
+  .ctl input.short { width: 58px; }
+  .seg { display: inline-flex; border: 1px solid #cfcfcb; border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; height: 26px; padding: 0 9px; }
+  .seg button + button { border-left: 1px solid #cfcfcb; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .spacer { flex: 1; }
+  .btns { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  #msgs { display: none; flex-direction: column; gap: 4px; }
+  .msg { padding: 6px 10px; border-radius: 6px; }
+  .msg.err { background: var(--err-bg); color: var(--err); }
+  .msg.warn { background: var(--warn-bg); color: var(--warn); }
+  #charts { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; min-height: 0; }
+  .card { border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .ctitle { padding: 6px 10px 0; font-weight: 650; }
+  .ctitle .csub { color: var(--ink2); font-weight: 400; }
+  .plot { position: relative; flex: 1; min-height: 0; }
+  .plot canvas { position: absolute; inset: 0; display: block; }
+  .plotmsg { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--ink3); }
+  .tip { position: absolute; display: none; pointer-events: none; background: #fff; border: 1px solid #dcdcdc; border-radius: 6px;
+         box-shadow: 0 2px 8px rgba(0,0,0,0.12); padding: 6px 8px; font-size: 12px; white-space: nowrap; z-index: 5; }
+  .tip .th { color: var(--ink2); margin-bottom: 3px; }
+  .tip .th b { color: var(--ink); }
+  .tip .tr { display: flex; align-items: center; gap: 6px; line-height: 1.55; }
+  .tip .key { width: 14px; border-top: 2px solid; display: inline-block; }
+  .tip .tl { color: var(--ink2); }
+  #flash { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #191919; color: #fff; padding: 7px 14px;
+           border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #flash.show { opacity: 0.92; }
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="left">
+    <header>
+      <h1>Suspension network designer</h1>
+      <div class="sub">Dampers, springs and inerters · velocity imposed at IN, response at OUT</div>
+    </header>
+    <div id="diagramWrap"><svg id="diagram" viewBox="0 0 560 292" role="img" aria-label="Network diagram"></svg></div>
+    <div class="hint">N1–N3 internal nodes · D damper · S spring · I inerter. A mass is an inerter to GND. Dots mark connections.</div>
+    <div class="listHead"><span>Elements<span class="count" id="elCount"></span></span><button id="addBtn" class="primary">+ Add element</button></div>
+    <div id="elements"></div>
+    <div class="leftFoot">
+      <button id="saveBtn" title="Download the network as a JSON file">Save network…</button>
+      <button id="loadBtn" title="Load a network JSON file">Load network…</button>
+      <input type="file" id="loadFile" accept=".json,application/json" hidden>
+      <span class="grow"></span>
+      <button id="resetBtn">Reset to defaults</button>
+    </div>
+  </section>
+
+  <section id="right">
+    <div id="controls">
+      <span class="ctl">Units <span class="seg"><button data-funit="Hz">Hz</button><button data-funit="rad/s">rad/s</button></span></span>
+      <label class="ctl">f min <input id="fMin" type="text" inputmode="decimal"> <span class="fu">Hz</span></label>
+      <label class="ctl">f max <input id="fMax" type="text" inputmode="decimal"> <span class="fu">Hz</span></label>
+      <label class="ctl">Points <input id="nPts" class="short" type="text" inputmode="numeric"></label>
+      <span class="ctl">Gain <span class="seg"><button data-gain="ratio">Ratio</button><button data-gain="dB">dB</button></span></span>
+      <label class="ctl" title="Period of the square-wave input: 0 for 25%, 1 m/s for 50%, 0 for 25% of each period">Period <input id="tWin" class="short" type="text" inputmode="decimal"> s</label>
+      <span class="spacer"></span>
+      <span class="btns">
+        <button id="snapBtn" title="Freeze the current curves as a reference">Snapshot</button>
+        <button id="clearSnapBtn" disabled>Clear snapshot</button>
+        <button id="csvF" title="Download frequency response as CSV">CSV frequency</button>
+        <button id="csvT" title="Download time response as CSV">CSV time</button>
+      </span>
+    </div>
+    <div id="msgs"></div>
+    <div id="charts">
+      <div class="card"><div class="ctitle">Gain <span class="csub">· |v<sub>OUT</sub> / v<sub>IN</sub>|</span></div><div class="plot" id="pGain"></div></div>
+      <div class="card"><div class="ctitle">Phase <span class="csub">· ∠ v<sub>OUT</sub> / v<sub>IN</sub></span></div><div class="plot" id="pPhase"></div></div>
+      <div class="card"><div class="ctitle">Complex plane <span class="csub">· Nyquist, equal axis scaling</span></div><div class="plot" id="pNyq"></div></div>
+      <div class="card"><div class="ctitle">Time response <span class="csub">· steady state, 0–1 m/s square wave at IN (one period)</span></div><div class="plot" id="pTime"></div></div>
+    </div>
+  </section>
+</div>
+<div id="flash"></div>
+<script>
+/* ---------------------------------------------------------------------------
+ * Suspension network solver
+ * Mobility analogy: velocity <-> voltage, force <-> current.
+ *   Damper  c [kg/s] : F = c * u          Y(s) = c
+ *   Spring  k [N/m]  : dF/dt = k * u      Y(s) = k / s
+ *   Inerter b [kg]   : F = b * du/dt      Y(s) = b * s
+ * where u = v_a - v_b is the relative velocity across the element and F is
+ * the force "flowing" through the element from port a to port b.
+ * Velocity is imposed at IN (1 m/s amplitude), GND is fixed (0 m/s);
+ * OUT and the internal nodes are free (no external force).
+ * ------------------------------------------------------------------------- */
+(function (root) {
+  'use strict';
+
+  const NODES = ['IN', 'N1', 'N2', 'N3', 'OUT', 'GND'];
+  const IN = 0, OUT = 4, GND = 5;
+  const FREE_CANDIDATES = [1, 2, 3, 4];
+
+  /** Check topology; decide which nodes are unknowns. */
+  function analyse(elements) {
+    const valid = elements.filter(e =>
+      e.a !== e.b && Number.isFinite(e.value) && e.value > 0);
+    const used = new Array(NODES.length).fill(false);
+    valid.forEach(e => { used[e.a] = true; used[e.b] = true; });
+
+    const parent = NODES.map((_, i) => i);
+    const find = x => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+    valid.forEach(e => { parent[find(e.a)] = find(e.b); });
+
+    const floating = FREE_CANDIDATES.filter(n =>
+      used[n] && find(n) !== find(IN) && find(n) !== find(GND));
+
+    const errors = [], warnings = [];
+    if (!used[OUT]) {
+      errors.push('The output node OUT is not connected to any element.');
+    }
+    if (floating.length) {
+      const names = floating.map(n => NODES[n]).join(', ');
+      errors.push(
+        `Floating ${floating.length > 1 ? 'nodes' : 'node'} ${names}: no path to IN or GND, ` +
+        'so the velocity is undefined (singular matrix). Connect ' +
+        (floating.length > 1 ? 'them' : 'it') + ' to the rest of the network.');
+    }
+    if (!errors.length && find(OUT) !== find(IN)) {
+      warnings.push('OUT has no path to IN, so the output is zero everywhere.');
+    }
+    valid.forEach(e => {
+      if ((e.a === IN && e.b === GND) || (e.a === GND && e.b === IN)) {
+        warnings.push(`Element #${e.slot} connects IN directly to GND and has no effect on OUT.`);
+      }
+    });
+
+    // Unused internal nodes (and floating ones) are eliminated from the solve.
+    const free = FREE_CANDIDATES.filter(n => used[n] && !floating.includes(n));
+    const idx = NODES.map(() => -1);
+    free.forEach((n, i) => { idx[n] = i; });
+    return { valid, used, floating, free, idx, errors, warnings, ok: errors.length === 0 };
+  }
+
+  /* ---- complex linear solve, partial pivoting (in place) ---------------- */
+  function solveComplex(n, Ar, Ai, br, bi) {
+    let scale = 0;
+    for (let k = 0; k < n * n; k++) scale = Math.max(scale, Math.hypot(Ar[k], Ai[k]));
+    if (!(scale > 0)) return false;
+    for (let c = 0; c < n; c++) {
+      let p = c, pm = -1;
+      for (let r = c; r < n; r++) {
+        const m = Math.hypot(Ar[r * n + c], Ai[r * n + c]);
+        if (m > pm) { pm = m; p = r; }
+      }
+      if (pm < 1e-13 * scale) return false;
+      if (p !== c) {
+        for (let k = 0; k < n; k++) {
+          let t = Ar[c * n + k]; Ar[c * n + k] = Ar[p * n + k]; Ar[p * n + k] = t;
+          t = Ai[c * n + k]; Ai[c * n + k] = Ai[p * n + k]; Ai[p * n + k] = t;
+        }
+        let t = br[c]; br[c] = br[p]; br[p] = t;
+        t = bi[c]; bi[c] = bi[p]; bi[p] = t;
+      }
+      const pr = Ar[c * n + c], pi = Ai[c * n + c], pd = pr * pr + pi * pi;
+      for (let r = c + 1; r < n; r++) {
+        const xr = Ar[r * n + c], xi = Ai[r * n + c];
+        if (xr === 0 && xi === 0) continue;
+        const fr = (xr * pr + xi * pi) / pd, fi = (xi * pr - xr * pi) / pd;
+        for (let k = c; k < n; k++) {
+          const ar = Ar[c * n + k], ai = Ai[c * n + k];
+          Ar[r * n + k] -= fr * ar - fi * ai;
+          Ai[r * n + k] -= fr * ai + fi * ar;
+        }
+        br[r] -= fr * br[c] - fi * bi[c];
+        bi[r] -= fr * bi[c] + fi * br[c];
+      }
+    }
+    for (let r = n - 1; r >= 0; r--) {
+      let sr = br[r], si = bi[r];
+      for (let k = r + 1; k < n; k++) {
+        const ar = Ar[r * n + k], ai = Ai[r * n + k];
+        sr -= ar * br[k] - ai * bi[k];
+        si -= ar * bi[k] + ai * br[k];
+      }
+      const pr = Ar[r * n + r], pi = Ai[r * n + r], pd = pr * pr + pi * pi;
+      br[r] = (sr * pr + si * pi) / pd;
+      bi[r] = (si * pr - sr * pi) / pd;
+    }
+    return true;
+  }
+
+  /* ---- real linear solve, partial pivoting (in place) ------------------- */
+  function solveReal(n, A, b) {
+    let scale = 0;
+    for (let k = 0; k < n * n; k++) scale = Math.max(scale, Math.abs(A[k]));
+    if (!(scale > 0)) return false;
+    for (let c = 0; c < n; c++) {
+      let p = c, pm = -1;
+      for (let r = c; r < n; r++) {
+        const m = Math.abs(A[r * n + c]);
+        if (m > pm) { pm = m; p = r; }
+      }
+      if (pm < 1e-14 * scale) return false;
+      if (p !== c) {
+        for (let k = 0; k < n; k++) {
+          const t = A[c * n + k]; A[c * n + k] = A[p * n + k]; A[p * n + k] = t;
+        }
+        const t = b[c]; b[c] = b[p]; b[p] = t;
+      }
+      const pv = A[c * n + c];
+      for (let r = c + 1; r < n; r++) {
+        const f = A[r * n + c] / pv;
+        if (f === 0) continue;
+        for (let k = c; k < n; k++) A[r * n + k] -= f * A[c * n + k];
+        b[r] -= f * b[c];
+      }
+    }
+    for (let r = n - 1; r >= 0; r--) {
+      let s = b[r];
+      for (let k = r + 1; k < n; k++) s -= A[r * n + k] * b[k];
+      b[r] = s / A[r * n + r];
+    }
+    return true;
+  }
+
+  /** Transfer V_OUT / V_IN at complex frequencies s = sr + j*si. */
+  function transferAt(an, sr, si) {
+    const N = sr.length, n = an.free.length, idx = an.idx;
+    const re = new Float64Array(N), im = new Float64Array(N);
+    const Ar = new Float64Array(n * n), Ai = new Float64Array(n * n);
+    const br = new Float64Array(n), bi = new Float64Array(n);
+    const o = idx[OUT];
+    for (let j = 0; j < N; j++) {
+      const a = sr[j], w = si[j], m2 = a * a + w * w;
+      Ar.fill(0); Ai.fill(0); br.fill(0); bi.fill(0);
+      for (const e of an.valid) {
+        let yr, yi;
+        if (e.type === 'D') { yr = e.value; yi = 0; }
+        else if (e.type === 'S') { yr = e.value * a / m2; yi = -e.value * w / m2; }
+        else { yr = e.value * a; yi = e.value * w; }
+        const ia = idx[e.a], ib = idx[e.b];
+        if (ia >= 0) {
+          Ar[ia * n + ia] += yr; Ai[ia * n + ia] += yi;
+          if (ib >= 0) { Ar[ia * n + ib] -= yr; Ai[ia * n + ib] -= yi; }
+          else if (e.b === IN) { br[ia] += yr; bi[ia] += yi; }
+        }
+        if (ib >= 0) {
+          Ar[ib * n + ib] += yr; Ai[ib * n + ib] += yi;
+          if (ia >= 0) { Ar[ib * n + ia] -= yr; Ai[ib * n + ia] -= yi; }
+          else if (e.a === IN) { br[ib] += yr; bi[ib] += yi; }
+        }
+      }
+      if (o < 0 || !solveComplex(n, Ar, Ai, br, bi)) { re[j] = NaN; im[j] = NaN; continue; }
+      re[j] = br[o]; im[j] = bi[o];
+    }
+    return { re, im };
+  }
+
+  /** Frequency response V_OUT / V_IN at the angular frequencies given (rad/s). */
+  function freqResponse(an, omegas) {
+    return transferAt(an, new Float64Array(omegas.length), Float64Array.from(omegas));
+  }
+
+  /* ---- in-place radix-2 FFT (sign -1 forward, +1 inverse, unscaled) ------- */
+  function fft(re, im, sign) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = sign * 2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+      for (let i = 0; i < n; i += len) {
+        let cr = 1, ci = 0;
+        for (let k = 0; k < len / 2; k++) {
+          const a = i + k, b = a + len / 2;
+          const xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+          re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+          const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+        }
+      }
+    }
+  }
+
+  /**
+   * Periodic steady-state response to a periodic input (one period, N = 2^p
+   * samples, inputAt(n) for n = 0..N-1). Solves the BDF2-discretised network
+   * exactly at every harmonic: s_d = (3 - 4 z^-1 + z^-2) / (2h), z = e^(j 2 pi k / N),
+   * so the result is the periodic solution the time-stepping scheme converges
+   * to, without truncation (Gibbs) ringing. DC uses the limit s -> 0+.
+   */
+  function periodicResponse(an, T, N, inputAt) {
+    const h = T / N, K = N / 2 + 1;
+    const xr = new Float64Array(N), xi = new Float64Array(N), vin = new Float64Array(N + 1);
+    for (let i = 0; i < N; i++) { xr[i] = inputAt(i); vin[i] = xr[i]; }
+    vin[N] = vin[0];
+    fft(xr, xi, -1);
+    const sr = new Float64Array(K), si = new Float64Array(K);
+    for (let k = 0; k < K; k++) {
+      if (k === 0) { sr[k] = 1e-6 * 2 * Math.PI / T; si[k] = 0; continue; }
+      const th = 2 * Math.PI * k / N;
+      sr[k] = (3 - 4 * Math.cos(th) + Math.cos(2 * th)) / (2 * h);
+      si[k] = (4 * Math.sin(th) - Math.sin(2 * th)) / (2 * h);
+    }
+    const H = transferAt(an, sr, si);
+    let bad = false;
+    const yr = new Float64Array(N), yi = new Float64Array(N);
+    for (let k = 0; k < K; k++) {
+      let hr = H.re[k], hi = H.im[k];
+      if (!Number.isFinite(hr) || !Number.isFinite(hi)) { bad = true; hr = 0; hi = 0; }
+      if (k === 0 || k === N / 2) hi = 0;
+      yr[k] = hr * xr[k] - hi * xi[k];
+      yi[k] = hr * xi[k] + hi * xr[k];
+      if (k > 0 && k < N / 2) { yr[N - k] = yr[k]; yi[N - k] = -yi[k]; }
+    }
+    fft(yr, yi, 1);
+    const t = new Float64Array(N + 1), vout = new Float64Array(N + 1);
+    for (let i = 0; i <= N; i++) { t[i] = i * h; vout[i] = bad ? NaN : yr[i % N] / N; }
+    return { t, vin, vout, singular: bad };
+  }
+
+  /**
+   * Time response from rest. inputAt(n) gives the IN velocity at sample n
+   * (t = n*T/N). Companion models: backward Euler for the first step, BDF2
+   * after that (A-stable, no trapezoidal ringing at the input steps).
+   */
+  function timeResponse(an, T, N, inputAt) {
+    const h = T / N, n = an.free.length, idx = an.idx, els = an.valid, m = els.length;
+    const t = new Float64Array(N + 1), vin = new Float64Array(N + 1), vout = new Float64Array(N + 1);
+    const F1 = new Float64Array(m), F2 = new Float64Array(m);
+    const u1 = new Float64Array(m), u2 = new Float64Array(m);
+    const G = new Float64Array(m), Fh = new Float64Array(m);
+    const A = new Float64Array(n * n), b = new Float64Array(n);
+    const v = new Float64Array(NODES.length);
+    const o = idx[OUT];
+    vin[0] = inputAt(0);
+    for (let s = 1; s <= N; s++) {
+      t[s] = s * h;
+      const vIN = inputAt(s);
+      vin[s] = vIN;
+      const bdf2 = s > 1;
+      for (let k = 0; k < m; k++) {
+        const e = els[k], p = e.value;
+        if (e.type === 'D') { G[k] = p; Fh[k] = 0; }
+        else if (e.type === 'S') {
+          if (bdf2) { G[k] = 2 * h * p / 3; Fh[k] = (4 * F1[k] - F2[k]) / 3; }
+          else { G[k] = h * p; Fh[k] = F1[k]; }
+        } else {
+          if (bdf2) { G[k] = 3 * p / (2 * h); Fh[k] = -p * (4 * u1[k] - u2[k]) / (2 * h); }
+          else { G[k] = p / h; Fh[k] = -p * u1[k] / h; }
+        }
+      }
+      A.fill(0); b.fill(0);
+      for (let k = 0; k < m; k++) {
+        const e = els[k], g = G[k], ia = idx[e.a], ib = idx[e.b];
+        if (ia >= 0) {
+          A[ia * n + ia] += g; b[ia] -= Fh[k];
+          if (ib >= 0) A[ia * n + ib] -= g; else if (e.b === IN) b[ia] += g * vIN;
+        }
+        if (ib >= 0) {
+          A[ib * n + ib] += g; b[ib] += Fh[k];
+          if (ia >= 0) A[ib * n + ia] -= g; else if (e.a === IN) b[ib] += g * vIN;
+        }
+      }
+      const ok = n > 0 && solveReal(n, A, b);
+      v.fill(0); v[IN] = vIN;
+      for (let i = 0; i < n; i++) v[an.free[i]] = ok ? b[i] : NaN;
+      for (let k = 0; k < m; k++) {
+        const e = els[k], u = v[e.a] - v[e.b];
+        F2[k] = F1[k]; F1[k] = G[k] * u + Fh[k];
+        u2[k] = u1[k]; u1[k] = u;
+      }
+      vout[s] = o >= 0 ? v[OUT] : NaN;
+    }
+    return { t, vin, vout };
+  }
+
+  const api = { NODES, IN, OUT, GND, analyse, freqResponse, transferAt, periodicResponse, timeResponse };
+  root.SuspSolver = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+/* ---------------------------------------------------------------------------
+ * Minimal canvas plotting: log/linear axes, equal-aspect option, hover layer.
+ * ------------------------------------------------------------------------- */
+(function (root) {
+  'use strict';
+
+  const INK = '#191919', INK2 = '#666666', GRID = '#ececec', GRID_MINOR = '#f5f5f5', AXIS = '#bdbdbd';
+
+  function niceStep(span, n) {
+    const raw = span / Math.max(1, n);
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    const m = raw / p;
+    return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p;
+  }
+  function phaseStep(span, n) {
+    const raw = span / Math.max(1, n);
+    for (const s of [1, 2, 5, 10, 15, 30, 45, 90, 180, 360, 720, 1440]) if (s >= raw) return s;
+    return niceStep(span, n);
+  }
+  function fmtLinTick(v, step) {
+    if (Math.abs(v) < step * 1e-9) return '0';
+    const a = Math.abs(step);
+    if (a >= 1e5 || a < 1e-4) return v.toExponential(Math.max(0, Math.round(-Math.log10(a / Math.abs(v))) )).replace('e+', 'e');
+    const dec = Math.max(0, -Math.floor(Math.log10(a) + 1e-9));
+    return v.toFixed(dec);
+  }
+  function fmtLogTick(m, k) {
+    if (k >= -3 && k <= 4) {
+      const v = m * Math.pow(10, k);
+      return k < 0 ? v.toFixed(-k) : String(Math.round(v));
+    }
+    return (m === 1 ? '' : m + '×') + '1e' + k;
+  }
+  function nearestIdx(arr, v) {
+    let lo = 0, hi = arr.length - 1;
+    if (hi < 0) return -1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (arr[mid] < v) lo = mid; else hi = mid;
+    }
+    return Math.abs(arr[lo] - v) <= Math.abs(arr[hi] - v) ? lo : hi;
+  }
+
+  class Plot {
+    constructor(host, cfg) {
+      this.host = host; this.cfg = cfg || {};
+      this.data = null; this.hoverKey = null; this.showTip = false; this.ptr = null;
+      this.canvas = document.createElement('canvas');
+      this.tip = document.createElement('div'); this.tip.className = 'tip';
+      this.msg = document.createElement('div'); this.msg.className = 'plotmsg';
+      host.append(this.canvas, this.tip, this.msg);
+      this.ctx = this.canvas.getContext('2d');
+      new ResizeObserver(() => this.resize()).observe(host);
+      this.canvas.addEventListener('pointermove', ev => {
+        const r = this.canvas.getBoundingClientRect();
+        this.ptr = { x: ev.clientX - r.left, y: ev.clientY - r.top };
+        if (this.cfg.onPointer) this.cfg.onPointer(this, this.ptr.x, this.ptr.y);
+      });
+      this.canvas.addEventListener('pointerleave', () => {
+        this.ptr = null;
+        if (this.cfg.onLeave) this.cfg.onLeave(this);
+      });
+    }
+
+    resize() {
+      const r = this.host.getBoundingClientRect();
+      this.w = Math.max(60, r.width); this.h = Math.max(60, r.height);
+      const d = window.devicePixelRatio || 1;
+      this.dpr = d;
+      this.canvas.width = Math.round(this.w * d); this.canvas.height = Math.round(this.h * d);
+      this.canvas.style.width = this.w + 'px'; this.canvas.style.height = this.h + 'px';
+      this.draw();
+    }
+
+    setData(data) {
+      this.data = data;
+      const m = data && data.message;
+      this.msg.textContent = m || '';
+      this.msg.style.display = m ? 'flex' : 'none';
+      this.draw();
+    }
+
+    /* ---- coordinate system ------------------------------------------------ */
+    layout() {
+      const d = this.data;
+      this.px0 = 58; this.px1 = this.w - 14; this.py0 = 12; this.py1 = this.h - 38;
+      const xs = [], ys = [];
+      for (const s of d.series) {
+        for (let i = 0; i < s.x.length; i++) {
+          const x = s.x[i], y = s.y[i];
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+          if (d.xLog && x <= 0) continue;
+          if (d.yLog && y <= 0) continue;
+          if (!s.noRange) { xs.push(x); ys.push(y); }
+        }
+      }
+      (d.yInclude || []).forEach(v => ys.push(v));
+      (d.xInclude || []).forEach(v => xs.push(v));
+      const rng = (vals, log, fixed, pad) => {
+        if (fixed) return log ? [Math.log10(fixed[0]), Math.log10(fixed[1])] : fixed.slice();
+        let lo = Infinity, hi = -Infinity;
+        for (const v of vals) { const t = log ? Math.log10(v) : v; if (t < lo) lo = t; if (t > hi) hi = t; }
+        if (!Number.isFinite(lo)) return log ? [-1, 1] : [-1, 1];
+        if (hi - lo < 1e-12) { const e = log ? 0.5 : Math.max(Math.abs(lo) * 0.1, 1e-6); lo -= e; hi += e; }
+        const p = (hi - lo) * pad; return [lo - p, hi + p];
+      };
+      this.xr = rng(xs, d.xLog, d.xRange, 0.04);
+      this.yr = rng(ys, d.yLog, d.yRange, 0.06);
+      if (d.equal) {
+        const W = this.px1 - this.px0, H = this.py1 - this.py0;
+        const upp = Math.max((this.xr[1] - this.xr[0]) / W, (this.yr[1] - this.yr[0]) / H);
+        const cx = (this.xr[0] + this.xr[1]) / 2, cy = (this.yr[0] + this.yr[1]) / 2;
+        this.xr = [cx - upp * W / 2, cx + upp * W / 2];
+        this.yr = [cy - upp * H / 2, cy + upp * H / 2];
+      }
+    }
+    tx(v) { return this.data.xLog ? Math.log10(v) : v; }
+    ty(v) { return this.data.yLog ? Math.log10(v) : v; }
+    X(v) { return this.px0 + (this.tx(v) - this.xr[0]) / (this.xr[1] - this.xr[0]) * (this.px1 - this.px0); }
+    Y(v) {
+      let t = this.ty(v);
+      return this.py1 - (t - this.yr[0]) / (this.yr[1] - this.yr[0]) * (this.py1 - this.py0);
+    }
+    invX(px) {
+      const t = this.xr[0] + (px - this.px0) / (this.px1 - this.px0) * (this.xr[1] - this.xr[0]);
+      return this.data.xLog ? Math.pow(10, t) : t;
+    }
+    inside(px, py) { return px >= this.px0 && px <= this.px1 && py >= this.py0 && py <= this.py1; }
+
+    ticks(axis) {
+      const d = this.data, log = axis === 'x' ? d.xLog : d.yLog;
+      const [lo, hi] = axis === 'x' ? this.xr : this.yr;
+      const len = axis === 'x' ? this.px1 - this.px0 : this.py1 - this.py0;
+      const spacing = axis === 'x' ? 70 : 34;
+      const major = [], minor = [];
+      if (log) {
+        const k0 = Math.ceil(lo - 1e-9), k1 = Math.floor(hi + 1e-9);
+        if (hi - lo < 1.3) {
+          for (let k = Math.floor(lo) - 1; k <= Math.ceil(hi); k++) {
+            for (const m of [1, 2, 5]) {
+              const t = k + Math.log10(m);
+              if (t >= lo - 1e-9 && t <= hi + 1e-9) major.push({ t, label: fmtLogTick(m, k) });
+            }
+            for (let m = 2; m <= 9; m++) { const t = k + Math.log10(m); if (t > lo && t < hi && m !== 2 && m !== 5) minor.push(t); }
+          }
+        } else {
+          const nDec = k1 - k0 + 1;
+          const every = Math.max(1, Math.ceil(nDec / Math.max(2, Math.floor(len / spacing))));
+          for (let k = k0; k <= k1; k++) if ((k - k0) % every === 0) major.push({ t: k, label: fmtLogTick(1, k) });
+          if (hi - lo <= 12) {
+            for (let k = Math.floor(lo); k <= Math.ceil(hi); k++) {
+              for (let m = 1; m <= 9; m++) {
+                const t = k + Math.log10(m);
+                if (t > lo && t < hi && !(m === 1 && (k - k0) % every === 0)) minor.push(t);
+              }
+            }
+          }
+        }
+      } else {
+        const n = Math.max(2, Math.floor(len / spacing));
+        const step = (axis === 'y' && d.yPhase) ? phaseStep(hi - lo, n) : niceStep(hi - lo, n);
+        for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step * 1e-9; v += step) {
+          major.push({ t: v, label: fmtLinTick(v, step) });
+        }
+      }
+      return { major, minor };
+    }
+
+    /* ---- drawing ---------------------------------------------------------- */
+    draw() {
+      const c = this.ctx; if (!c || !this.w) return;
+      c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      c.clearRect(0, 0, this.w, this.h);
+      const d = this.data;
+      if (!d || d.message || !d.series || !d.series.length) { this.tip.style.display = 'none'; return; }
+      this.layout();
+      const { px0, px1, py0, py1 } = this;
+      c.font = '11px system-ui, -apple-system, Segoe UI, sans-serif';
+
+      // grid
+      const tx = this.ticks('x'), ty = this.ticks('y');
+      const xPix = t => px0 + (t - this.xr[0]) / (this.xr[1] - this.xr[0]) * (px1 - px0);
+      const yPix = t => py1 - (t - this.yr[0]) / (this.yr[1] - this.yr[0]) * (py1 - py0);
+      c.lineWidth = 1;
+      c.strokeStyle = GRID_MINOR;
+      c.beginPath();
+      tx.minor.forEach(t => { const x = Math.round(xPix(t)) + 0.5; c.moveTo(x, py0); c.lineTo(x, py1); });
+      ty.minor.forEach(t => { const y = Math.round(yPix(t)) + 0.5; c.moveTo(px0, y); c.lineTo(px1, y); });
+      c.stroke();
+      c.strokeStyle = GRID;
+      c.beginPath();
+      tx.major.forEach(m => { const x = Math.round(xPix(m.t)) + 0.5; c.moveTo(x, py0); c.lineTo(x, py1); });
+      ty.major.forEach(m => { const y = Math.round(yPix(m.t)) + 0.5; c.moveTo(px0, y); c.lineTo(px1, y); });
+      c.stroke();
+
+      c.save();
+      c.beginPath(); c.rect(px0, py0, px1 - px0, py1 - py0); c.clip();
+
+      // zero lines
+      c.strokeStyle = AXIS; c.lineWidth = 1;
+      if (d.zeroY && !d.yLog && this.yr[0] < 0 && this.yr[1] > 0) {
+        const y = Math.round(this.Y(0)) + 0.5; c.beginPath(); c.moveTo(px0, y); c.lineTo(px1, y); c.stroke();
+      }
+      if (d.zeroX && !d.xLog && this.xr[0] < 0 && this.xr[1] > 0) {
+        const x = Math.round(this.X(0)) + 0.5; c.beginPath(); c.moveTo(x, py0); c.lineTo(x, py1); c.stroke();
+      }
+
+      // series
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      for (const s of d.series) {
+        c.strokeStyle = s.color; c.lineWidth = s.width || 2;
+        c.setLineDash(s.dash || []);
+        c.beginPath();
+        let pen = false;
+        for (let i = 0; i < s.x.length; i++) {
+          const x = s.x[i], y = s.y[i];
+          if (!Number.isFinite(x) || !Number.isFinite(y) || (d.yLog && y <= 0) || (d.xLog && x <= 0)) { pen = false; continue; }
+          const X = this.X(x), Y = this.Y(y);
+          if (pen) c.lineTo(X, Y); else { c.moveTo(X, Y); pen = true; }
+        }
+        c.stroke();
+        c.setLineDash([]);
+        if (s.arrows) this.drawArrows(s);
+      }
+
+      // markers (start / end on Nyquist)
+      for (const m of d.markers || []) {
+        if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) continue;
+        const X = this.X(m.x), Y = this.Y(m.y);
+        c.lineWidth = 2; c.strokeStyle = m.color; c.fillStyle = m.fill ? m.color : '#fff';
+        c.beginPath();
+        if (m.shape === 'square') c.rect(X - 4, Y - 4, 8, 8); else c.arc(X, Y, 4.5, 0, 2 * Math.PI);
+        c.fill(); c.stroke();
+        if (m.label) {
+          c.fillStyle = INK2; c.textAlign = 'left'; c.textBaseline = 'bottom';
+          c.fillText(m.label, X + 7, Y - 3);
+        }
+      }
+
+      // hover layer
+      if (this.hoverKey != null) {
+        const prim = d.series[d.series.length - 1];
+        if (this.cfg.crosshair && prim.key) {
+          const i = nearestIdx(prim.key, this.hoverKey);
+          if (i >= 0 && Number.isFinite(prim.x[i])) {
+            const x = Math.round(this.X(prim.x[i])) + 0.5;
+            c.strokeStyle = '#9a9a9a'; c.lineWidth = 1;
+            c.beginPath(); c.moveTo(x, py0); c.lineTo(x, py1); c.stroke();
+          }
+        }
+        for (const s of d.series) {
+          if (!s.key || s.noHover) continue;
+          const i = nearestIdx(s.key, this.hoverKey);
+          if (i < 0 || !Number.isFinite(s.x[i]) || !Number.isFinite(s.y[i])) continue;
+          if (Math.abs(s.key[i] - this.hoverKey) > Math.abs(this.hoverKey) * 0.2 + 1e-12 && !this.cfg.crosshair) continue;
+          const X = this.X(s.x[i]), Y = this.Y(s.y[i]);
+          c.beginPath(); c.arc(X, Y, 4.5, 0, 2 * Math.PI);
+          c.fillStyle = s.color; c.fill();
+          c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
+        }
+      }
+      c.restore();
+
+      // frame
+      c.strokeStyle = AXIS; c.lineWidth = 1;
+      c.strokeRect(px0 + 0.5, py0 + 0.5, px1 - px0 - 1, py1 - py0 - 1);
+
+      // tick labels
+      c.fillStyle = INK2;
+      c.textAlign = 'center'; c.textBaseline = 'top';
+      let lastRight = -Infinity;
+      tx.major.forEach(m => {
+        const x = xPix(m.t), w = c.measureText(m.label).width;
+        if (x - w / 2 > lastRight + 4) { c.fillText(m.label, x, py1 + 5); lastRight = x + w / 2; }
+      });
+      c.textAlign = 'right'; c.textBaseline = 'middle';
+      ty.major.forEach(m => c.fillText(m.label, px0 - 6, yPix(m.t)));
+
+      // axis titles
+      c.fillStyle = INK;
+      c.textAlign = 'center'; c.textBaseline = 'bottom';
+      c.fillText(d.xTitle || '', (px0 + px1) / 2, this.h - 2);
+      c.save();
+      c.translate(12, (py0 + py1) / 2); c.rotate(-Math.PI / 2);
+      c.textBaseline = 'middle'; c.fillText(d.yTitle || '', 0, 0);
+      c.restore();
+
+      // legend
+      const items = d.series.filter(s => s.name);
+      if (items.length > 1) {
+        c.font = '11px system-ui, -apple-system, Segoe UI, sans-serif';
+        const rowH = 16, pad = 6;
+        const wMax = Math.max(...items.map(s => c.measureText(s.name).width));
+        const bw = wMax + 34 + pad, bh = items.length * rowH + pad;
+        const bx = d.legendLeft ? px0 + 8 : px1 - bw - 8, by = d.legendBottom ? py1 - bh - 8 : py0 + 8;
+        c.fillStyle = 'rgba(255,255,255,0.92)'; c.strokeStyle = '#e0e0e0'; c.lineWidth = 1;
+        c.fillRect(bx, by, bw, bh); c.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+        items.slice().reverse().forEach((s, i) => {
+          const y = by + pad / 2 + rowH * i + rowH / 2;
+          c.strokeStyle = s.color; c.lineWidth = 2; c.setLineDash(s.dash || []);
+          c.beginPath(); c.moveTo(bx + 8, y); c.lineTo(bx + 28, y); c.stroke(); c.setLineDash([]);
+          c.fillStyle = INK; c.textAlign = 'left'; c.textBaseline = 'middle';
+          c.fillText(s.name, bx + 34, y);
+        });
+      }
+      this.drawTip();
+    }
+
+    drawArrows(s) {
+      const c = this.ctx, pts = [];
+      for (let i = 0; i < s.x.length; i++) {
+        if (!Number.isFinite(s.x[i]) || !Number.isFinite(s.y[i])) continue;
+        pts.push([this.X(s.x[i]), this.Y(s.y[i])]);
+      }
+      if (pts.length < 3) return;
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const L = cum[cum.length - 1]; if (L < 40) return;
+      c.fillStyle = s.color;
+      for (const f of [0.2, 0.45, 0.7]) {
+        const target = f * L;
+        let i = 1; while (i < cum.length - 1 && cum[i] < target) i++;
+        const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+        const ang = Math.atan2(y1 - y0, x1 - x0);
+        const r = (target - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]);
+        const x = x0 + (x1 - x0) * r, y = y0 + (y1 - y0) * r;
+        c.save(); c.translate(x, y); c.rotate(ang);
+        c.beginPath(); c.moveTo(6, 0); c.lineTo(-5, -4.5); c.lineTo(-5, 4.5); c.closePath(); c.fill();
+        c.restore();
+      }
+    }
+
+    drawTip() {
+      const tip = this.tip;
+      if (!this.showTip || this.hoverKey == null || !this.ptr || !this.cfg.tooltip) { tip.style.display = 'none'; return; }
+      const rows = this.cfg.tooltip(this.hoverKey);
+      if (!rows || !rows.length) { tip.style.display = 'none'; return; }
+      tip.replaceChildren();
+      for (const r of rows) {
+        const row = document.createElement('div'); row.className = r.head ? 'th' : 'tr';
+        if (r.color) {
+          const k = document.createElement('span'); k.className = 'key';
+          k.style.borderTopColor = r.color; k.style.borderTopStyle = r.dash ? 'dashed' : 'solid';
+          row.appendChild(k);
+        }
+        const v = document.createElement('b'); v.textContent = r.value; row.appendChild(v);
+        if (r.label) { const l = document.createElement('span'); l.className = 'tl'; l.textContent = ' ' + r.label; row.appendChild(l); }
+        tip.appendChild(row);
+      }
+      tip.style.display = 'block';
+      const tw = tip.offsetWidth, th = tip.offsetHeight;
+      let x = this.ptr.x + 14, y = this.ptr.y + 14;
+      if (x + tw > this.w - 4) x = this.ptr.x - tw - 14;
+      if (y + th > this.h - 4) y = this.ptr.y - th - 14;
+      tip.style.left = Math.max(2, x) + 'px'; tip.style.top = Math.max(2, y) + 'px';
+    }
+  }
+
+  root.Plot = Plot;
+  root.nearestIdx = nearestIdx;
+})(window);
+
+</script>
+<script>
+/* ---------------------------------------------------------------------------
+ * Suspension network designer - UI
+ * ------------------------------------------------------------------------- */
+(function () {
+  'use strict';
+  const { NODES, IN, OUT, GND, analyse, freqResponse, periodicResponse } = window.SuspSolver;
+
+  const MAX_EL = 8, NT = 4096;
+  const STORE_KEY = 'suspensionDesigner.v1';
+  const TYPES = {
+    D: { name: 'Damper', unit: 'kg/s', def: 1000 },
+    S: { name: 'Spring', unit: 'N/m', def: 20000 },
+    I: { name: 'Inerter', unit: 'kg', def: 50 },
+  };
+  const C_CUR = '#257de0', C_SNAP = '#f47230', C_IN = '#9a9a9a';
+  const F_MIN_ALLOWED = 1e-3, F_MAX_ALLOWED = 1e6;
+
+  const DEFAULTS = () => ({
+    elements: [
+      { type: 'S', a: IN, b: OUT, start: 20000, logm: 0 },
+      { type: 'D', a: IN, b: OUT, start: 600, logm: 0 },
+      { type: 'D', a: IN, b: 1, start: 1500, logm: 0 },
+      { type: 'I', a: 1, b: OUT, start: 40, logm: 0 },
+      { type: 'I', a: OUT, b: GND, start: 250, logm: 0 },
+    ],
+    fUnit: 'Hz', fMin: '0.1', fMax: '100', nPts: '1000', gainMode: 'ratio', tWin: '4',
+  });
+
+  let state = loadStored() || DEFAULTS();
+  let snapshot = null;
+  let results = null;
+
+  /* ---- helpers ------------------------------------------------------------ */
+  const $ = id => document.getElementById(id);
+  const el = (tag, props, ...kids) => {
+    const n = document.createElement(tag);
+    if (props) for (const [k, v] of Object.entries(props)) {
+      if (k === 'class') n.className = v;
+      else if (k === 'text') n.textContent = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v === true ? '' : v);
+    }
+    kids.flat().forEach(k => k != null && n.append(k));
+    return n;
+  };
+  const value = e => e.start * Math.pow(10, e.logm);
+  function fmt(v, sig = 4) {
+    if (!Number.isFinite(v)) return '–';
+    if (v === 0) return '0';
+    const a = Math.abs(v);
+    if (a >= 1e6 || a < 1e-3) return v.toExponential(sig - 1).replace(/\.?0+e/, 'e').replace('e+', 'e');
+    const r = Number(v.toPrecision(sig));
+    return r.toLocaleString('en-GB', { maximumFractionDigits: 10 });
+  }
+  function fmtCompact(v) {
+    if (!Number.isFinite(v)) return '–';
+    const a = Math.abs(v);
+    if (a >= 1e9) return v.toExponential(1).replace('e+', 'e');
+    if (a >= 1e6) return Number((v / 1e6).toPrecision(3)) + 'M';
+    if (a >= 1e3) return Number((v / 1e3).toPrecision(3)) + 'k';
+    if (a >= 0.01) return String(Number(v.toPrecision(3)));
+    return v.toExponential(1).replace('e-', 'e-');
+  }
+  const toOmega = f => (state.fUnit === 'Hz' ? 2 * Math.PI * f : f);
+  const fromOmega = w => (state.fUnit === 'Hz' ? w / (2 * Math.PI) : w);
+  const fUnitLabel = () => (state.fUnit === 'Hz' ? 'Hz' : 'rad/s');
+
+  function saveStored() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* storage unavailable */ }
+  }
+  function loadStored() {
+    try {
+      const s = localStorage.getItem(STORE_KEY);
+      return s ? sanitize(JSON.parse(s)) : null;
+    } catch (e) { return null; }
+  }
+  function nodeIndex(v) {
+    if (typeof v === 'number' && v >= 0 && v < NODES.length) return v;
+    const i = NODES.indexOf(String(v).toUpperCase().replace(/^I([123])$/, 'N$1'));
+    return i;
+  }
+  function sanitize(o) {
+    if (!o || !Array.isArray(o.elements)) return null;
+    const d = DEFAULTS();
+    const els = o.elements.slice(0, MAX_EL).map(e => {
+      const type = TYPES[e.type] ? e.type : 'D';
+      let a = nodeIndex(e.a), b = nodeIndex(e.b);
+      if (a < 0) a = IN; if (b < 0 || b === a) b = a === OUT ? GND : OUT;
+      const start = Number(e.start) > 0 ? Number(e.start) : TYPES[type].def;
+      const logm = Math.max(-2, Math.min(2, Number(e.logm) || 0));
+      return { type, a, b, start, logm };
+    });
+    return {
+      elements: els,
+      fUnit: o.fUnit === 'rad/s' ? 'rad/s' : 'Hz',
+      fMin: String(o.fMin ?? d.fMin), fMax: String(o.fMax ?? d.fMax),
+      nPts: String(o.nPts ?? d.nPts),
+      gainMode: o.gainMode === 'dB' ? 'dB' : 'ratio',
+      tWin: String(o.tWin ?? d.tWin),
+    };
+  }
+
+  /* ---- element list ------------------------------------------------------- */
+  function nodeSelect(cur, other, onchange) {
+    const s = el('select', { class: 'node', onchange });
+    NODES.forEach((n, i) => {
+      const o = el('option', { value: i, text: n });
+      if (i === other) o.disabled = true;
+      if (i === cur) o.selected = true;
+      s.append(o);
+    });
+    return s;
+  }
+
+  function renderElements() {
+    const box = $('elements');
+    box.replaceChildren();
+    state.elements.forEach((e, i) => {
+      const t = TYPES[e.type];
+      const typeSel = el('select', {
+        class: 'type', title: 'Element type',
+        onchange: ev => { e.type = ev.target.value; e.start = TYPES[e.type].def; e.logm = 0; changed(true); },
+      }, Object.entries(TYPES).map(([k, v]) => el('option', { value: k, text: `${k} – ${v.name}`, selected: k === e.type })));
+
+      const aSel = nodeSelect(e.a, e.b, ev => { e.a = +ev.target.value; changed(true); });
+      const bSel = nodeSelect(e.b, e.a, ev => { e.b = +ev.target.value; changed(true); });
+
+      const startIn = el('input', {
+        class: 'start', type: 'text', inputmode: 'decimal', value: String(e.start), title: 'Starting value (slider ×1)',
+        onchange: ev => {
+          const v = Number(ev.target.value.replace(/,/g, ''));
+          if (v > 0 && Number.isFinite(v)) { e.start = v; e.logm = 0; ev.target.classList.remove('bad'); changed(true); }
+          else ev.target.classList.add('bad');
+        },
+      });
+      const mult = el('span', { class: 'mult' });
+      const cur = el('span', { class: 'cur' });
+      const updLabels = () => {
+        mult.textContent = '×' + fmt(Math.pow(10, e.logm), 3);
+        cur.textContent = fmt(value(e)) + ' ' + t.unit;
+      };
+      const slider = el('input', {
+        type: 'range', min: -2, max: 2, step: 0.005, value: e.logm, class: 'slider',
+        title: 'Tune between ×0.01 and ×100 (double-click to reset to ×1)',
+        oninput: ev => { e.logm = +ev.target.value; updLabels(); changed(false); },
+        ondblclick: ev => { e.logm = 0; ev.target.value = 0; updLabels(); changed(false); },
+      });
+      const reset = el('button', {
+        class: 'mini', title: 'Reset slider to ×1', text: '↺',
+        onclick: () => { e.logm = 0; slider.value = 0; updLabels(); changed(false); },
+      });
+      const del = el('button', {
+        class: 'mini del', title: 'Remove element', text: '✕',
+        onclick: () => { state.elements.splice(i, 1); changed(true); },
+      });
+      updLabels();
+
+      const row = el('div', { class: 'erow', 'data-slot': i + 1 },
+        el('div', { class: 'line1' },
+          el('span', { class: 'badge', text: '#' + (i + 1) }),
+          typeSel,
+          el('span', { class: 'ports' }, aSel, el('span', { class: 'dash', text: '↔' }), bSel),
+          el('label', { class: 'startl' }, startIn, el('span', { class: 'unit', text: t.unit })),
+          del),
+        el('div', { class: 'line2' }, el('span', { class: 'lo', text: '×0.01' }), slider, el('span', { class: 'lo', text: '×100' }), mult, reset, cur));
+      row.addEventListener('pointerenter', () => highlight(i + 1, true));
+      row.addEventListener('pointerleave', () => highlight(i + 1, false));
+      box.append(row);
+    });
+    $('elCount').textContent = `${state.elements.length} / ${MAX_EL}`;
+    $('addBtn').disabled = state.elements.length >= MAX_EL;
+  }
+
+  function highlight(slot, on) {
+    document.querySelectorAll(`[data-slot="${slot}"]`).forEach(n => n.classList.toggle('hl', on));
+  }
+
+  /* ---- network diagram ------------------------------------------------------ */
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const sv = (tag, attrs, parent) => {
+    const n = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+    if (parent) parent.appendChild(n);
+    return n;
+  };
+
+  function renderDiagram(an) {
+    const svg = $('diagram');
+    svg.replaceChildren();
+    const W = 560, H = 292, x0 = 54, x1 = W - 6, top = 18, gap = 49;
+    const ny = i => top + i * gap;
+    const colW = (x1 - x0) / MAX_EL;
+    const sx = s => x0 + (s + 0.5) * colW;
+
+    // slot guides
+    for (let s = 0; s < MAX_EL; s++) {
+      sv('rect', { x: x0 + s * colW + 2, y: top - 10, width: colW - 4, height: ny(5) - top + 20, class: 'slotbg' }, svg);
+    }
+    // nodes
+    NODES.forEach((n, i) => {
+      let cls = 'node';
+      if (i >= 1 && i <= 3 && !an.used[i]) cls += ' unused';
+      if (an.floating.includes(i)) cls += ' floating';
+      if (i === OUT && !an.used[OUT]) cls += ' floating';
+      const g = sv('g', { class: cls }, svg);
+      sv('line', { x1: x0 - 8, x2: x1, y1: ny(i), y2: ny(i) }, g);
+      const t = sv('text', { x: 6, y: ny(i) + 4, class: 'nlabel' + (i === IN || i === OUT ? ' strong' : '') }, g);
+      t.textContent = n;
+    });
+    // ground hatch
+    const gh = sv('g', { class: 'hatch' }, svg);
+    for (let x = x0 - 8; x < x1; x += 9) sv('line', { x1: x, y1: ny(5) + 1, x2: x - 6, y2: ny(5) + 8 }, gh);
+    // input arrow
+    const ia = sv('g', { class: 'inarrow' }, svg);
+    sv('path', { d: `M ${x0 - 22} ${ny(0) - 12} L ${x0 - 22} ${ny(0) - 2} M ${x0 - 25} ${ny(0) - 6} L ${x0 - 22} ${ny(0) - 2} L ${x0 - 19} ${ny(0) - 6}` }, ia);
+
+    // elements
+    state.elements.forEach((e, s) => {
+      const p = Math.min(e.a, e.b), q = Math.max(e.a, e.b);
+      const x = sx(s), y1 = ny(p), y2 = ny(q);
+      const gi = Math.floor((p + q - 1) / 2);
+      const cy = (ny(gi) + ny(gi + 1)) / 2, hh = 15;
+      const g = sv('g', { class: 'el', 'data-slot': s + 1 }, svg);
+      sv('rect', { x: x - colW / 2 + 2, y: y1 - 6, width: colW - 4, height: y2 - y1 + 12, class: 'hit' }, g);
+      const st = sv('g', { class: 'sym' }, g);
+      sv('line', { x1: x, x2: x, y1, y2: cy - hh }, st);
+      sv('line', { x1: x, x2: x, y1: cy + hh, y2 }, st);
+      drawSymbol(st, e.type, x, cy, hh);
+      sv('circle', { cx: x, cy: y1, r: 3.3, class: 'dot' }, g);
+      sv('circle', { cx: x, cy: y2, r: 3.3, class: 'dot' }, g);
+      const l1 = sv('text', { x: x + 11, y: cy - 3, class: 'elabel' }, g);
+      l1.textContent = `#${s + 1} ${e.type}`;
+      const l2 = sv('text', { x: x + 11, y: cy + 9, class: 'evalue' }, g);
+      l2.textContent = fmtCompact(value(e));
+      const tt = sv('title', {}, g);
+      tt.textContent = `#${s + 1} ${TYPES[e.type].name} ${NODES[e.a]}–${NODES[e.b]}: ${fmt(value(e))} ${TYPES[e.type].unit}`;
+      g.addEventListener('pointerenter', () => highlight(s + 1, true));
+      g.addEventListener('pointerleave', () => highlight(s + 1, false));
+    });
+  }
+
+  function drawSymbol(g, type, x, cy, hh) {
+    if (type === 'S') {
+      // coil spring: projected helix (prolate cycloid) gives rounded, overlapping loops
+      const turns = 4.5, w = 7, a = 3.4, steps = 110, tEnd = 2 * Math.PI * turns, p = 1;
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = tEnd * i / steps;
+        pts.push([x + w * Math.sin(t), p * t - a * Math.cos(t)]);
+      }
+      const ys = pts.map(q => q[1]), lo = Math.min(...ys), hi = Math.max(...ys);
+      const top = cy - hh + 1, bot = cy + hh - 1, k = (bot - top) / (hi - lo);
+      let d = `M ${x} ${cy - hh}`;
+      pts.forEach(q => { d += ` L ${q[0].toFixed(2)} ${(top + (q[1] - lo) * k).toFixed(2)}`; });
+      d += ` L ${x} ${cy + hh}`;
+      sv('path', { d }, g);
+    } else if (type === 'D') {
+      // cup (cylinder) at the bottom, piston from the top
+      sv('path', { d: `M ${x - 8} ${cy - 7} L ${x - 8} ${cy + 9} L ${x + 8} ${cy + 9} L ${x + 8} ${cy - 7}` }, g);
+      sv('line', { x1: x, x2: x, y1: cy + 9, y2: cy + hh }, g);
+      sv('line', { x1: x, x2: x, y1: cy - hh, y2: cy + 2 }, g);
+      sv('line', { x1: x - 5.5, x2: x + 5.5, y1: cy + 2, y2: cy + 2, class: 'thick' }, g);
+    } else {
+      // inerter: rod, plate, flywheel block in a housing
+      sv('line', { x1: x, x2: x, y1: cy - hh, y2: cy - 9 }, g);
+      sv('line', { x1: x - 8, x2: x + 8, y1: cy - 9, y2: cy - 9 }, g);
+      sv('rect', { x: x - 8, y: cy - 5, width: 16, height: 10, class: 'fly' }, g);
+      sv('line', { x1: x - 8, x2: x + 8, y1: cy + 9, y2: cy + 9 }, g);
+      sv('line', { x1: x, x2: x, y1: cy + 9, y2: cy + hh }, g);
+      sv('line', { x1: x - 8, x2: x - 8, y1: cy - 9, y2: cy - 5 }, g);
+      sv('line', { x1: x + 8, x2: x + 8, y1: cy + 5, y2: cy + 9 }, g);
+    }
+  }
+
+  /* ---- settings validation ---------------------------------------------- */
+  function readSettings() {
+    const errs = [];
+    const num = s => Number(String(s).trim().replace(/,/g, ''));
+    const fMin = num(state.fMin), fMax = num(state.fMax), nPts = num(state.nPts), tWin = num(state.tWin);
+    const bad = { fMin: false, fMax: false, nPts: false, tWin: false };
+    const u = fUnitLabel();
+    if (!(fMin >= F_MIN_ALLOWED)) { bad.fMin = true; errs.push(`Minimum frequency must be at least ${F_MIN_ALLOWED} ${u}.`); }
+    if (!(fMax <= F_MAX_ALLOWED)) { bad.fMax = true; errs.push(`Maximum frequency must be at most ${fmt(F_MAX_ALLOWED)} ${u}.`); }
+    if (!bad.fMin && !bad.fMax && !(fMax > fMin)) { bad.fMax = true; errs.push('Maximum frequency must be greater than minimum frequency.'); }
+    if (!(Number.isInteger(nPts) && nPts >= 20 && nPts <= 5000)) { bad.nPts = true; errs.push('Points must be a whole number from 20 to 5000.'); }
+    if (!(tWin >= 1e-4 && tWin <= 1e5)) { bad.tWin = true; errs.push('Period must be between 0.0001 and 100000 s.'); }
+    for (const k of Object.keys(bad)) $(k).classList.toggle('bad', bad[k]);
+    return { ok: errs.length === 0, errs, fMin, fMax, nPts, tWin };
+  }
+
+  /* ---- simulation ------------------------------------------------------------- */
+  function simulate() {
+    const els = state.elements.map((e, i) => ({ slot: i + 1, type: e.type, a: e.a, b: e.b, value: value(e) }));
+    const an = analyse(els);
+    const st = readSettings();
+    const res = { an, st, ok: an.ok && st.ok };
+    if (res.ok) {
+      const n = st.nPts, w0 = Math.log10(toOmega(st.fMin)), w1 = Math.log10(toOmega(st.fMax));
+      const omegas = new Float64Array(n);
+      for (let i = 0; i < n; i++) omegas[i] = Math.pow(10, w0 + (w1 - w0) * i / (n - 1));
+      const H = freqResponse(an, omegas);
+      const gain = new Float64Array(n), phase = new Float64Array(n);
+      let prev = NaN, offset = 0;
+      for (let i = 0; i < n; i++) {
+        gain[i] = Math.hypot(H.re[i], H.im[i]);
+        let p = Math.atan2(H.im[i], H.re[i]) * 180 / Math.PI;
+        if (!Number.isFinite(p)) { phase[i] = NaN; continue; }
+        if (Number.isFinite(prev)) {
+          let q = p + offset;
+          while (q - prev > 180) { offset -= 360; q -= 360; }
+          while (q - prev < -180) { offset += 360; q += 360; }
+          p = q;
+        }
+        phase[i] = p; prev = p;
+      }
+      const T = st.tWin;
+      const tr = periodicResponse(an, T, NT, s => (s >= NT / 4 && s < 3 * NT / 4 ? 1 : 0));
+      if (tr.singular) an.warnings.push('The period puts a harmonic exactly on an undamped resonance, so the periodic response is unbounded. Change the period slightly.');
+      Object.assign(res, { omegas, re: H.re, im: H.im, gain, phase, tr });
+    }
+    return res;
+  }
+
+  /* ---- plots ------------------------------------------------------------------ */
+  const plots = {};
+  let hoverF = null, hoverT = null;
+
+  function freqPointer(plot, px, py) {
+    let key = null;
+    if (plot === plots.nyq) {
+      const s = plot.data && plot.data.series && plot.data.series[plot.data.series.length - 1];
+      if (s && plot.inside(px, py)) {
+        let best = 1e9, bi = -1;
+        for (let i = 0; i < s.x.length; i++) {
+          const d = Math.hypot(plot.X(s.x[i]) - px, plot.Y(s.y[i]) - py);
+          if (d < best) { best = d; bi = i; }
+        }
+        if (bi >= 0 && best < 40) key = s.key[bi];
+      }
+    } else if (plot.data && !plot.data.message && plot.inside(px, py)) {
+      key = plot.invX(px);
+    }
+    hoverF = key;
+    for (const p of [plots.gain, plots.phase, plots.nyq]) {
+      p.hoverKey = key; p.showTip = p === plot; p.draw();
+    }
+  }
+  function freqLeave() {
+    hoverF = null;
+    for (const p of [plots.gain, plots.phase, plots.nyq]) { p.hoverKey = null; p.showTip = false; p.draw(); }
+  }
+  function timePointer(plot, px, py) {
+    hoverT = plot.data && !plot.data.message && plot.inside(px, py) ? plot.invX(px) : null;
+    plot.hoverKey = hoverT; plot.showTip = true; plot.draw();
+  }
+  function timeLeave(plot) { hoverT = null; plot.hoverKey = null; plot.draw(); }
+
+  function freqTooltip(key) {
+    const r = results; if (!r || !r.ok) return null;
+    const f = Array.from(r.omegas, fromOmega);
+    const i = nearestIdx(f, key);
+    const other = state.fUnit === 'Hz' ? `${fmt(r.omegas[i])} rad/s` : `${fmt(r.omegas[i] / (2 * Math.PI))} Hz`;
+    const rows = [
+      { head: true, value: `${fmt(f[i])} ${fUnitLabel()}`, label: `(${other})` },
+      { color: C_CUR, value: `${fmt(r.gain[i])}`, label: `gain · ${fmt(20 * Math.log10(r.gain[i]), 3)} dB` },
+      { color: C_CUR, value: `${fmt(r.phase[i], 3)}°`, label: 'phase' },
+      { color: C_CUR, value: `${fmt(r.re[i])} ${r.im[i] < 0 ? '−' : '+'} ${fmt(Math.abs(r.im[i]))}j`, label: 'Re/Im' },
+    ];
+    if (snapshot) {
+      const fs = Array.from(snapshot.omegas, fromOmega);
+      const j = nearestIdx(fs, key);
+      if (Math.abs(fs[j] - key) <= Math.abs(key) * 0.05) {
+        rows.push({ color: C_SNAP, dash: true, value: `${fmt(snapshot.gain[j])}`, label: `snapshot gain · ${fmt(snapshot.phase[j], 3)}°` });
+      }
+    }
+    return rows;
+  }
+  function timeTooltip(key) {
+    const r = results; if (!r || !r.ok) return null;
+    const i = nearestIdx(r.tr.t, key);
+    const rows = [
+      { head: true, value: `t = ${fmt(r.tr.t[i])} s` },
+      { color: C_CUR, value: `${fmt(r.tr.vout[i])} m/s`, label: 'output' },
+      { color: C_IN, dash: true, value: `${fmt(r.tr.vin[i])} m/s`, label: 'input' },
+    ];
+    if (snapshot) {
+      const j = nearestIdx(snapshot.tr.t, key);
+      if (Math.abs(snapshot.tr.t[j] - key) <= r.st.tWin * 0.01) rows.push({ color: C_SNAP, dash: true, value: `${fmt(snapshot.tr.vout[j])} m/s`, label: 'snapshot' });
+    }
+    return rows;
+  }
+
+  function initPlots() {
+    plots.gain = new Plot($('pGain'), { crosshair: true, onPointer: freqPointer, onLeave: freqLeave, tooltip: freqTooltip });
+    plots.phase = new Plot($('pPhase'), { crosshair: true, onPointer: freqPointer, onLeave: freqLeave, tooltip: freqTooltip });
+    plots.nyq = new Plot($('pNyq'), { crosshair: false, onPointer: freqPointer, onLeave: freqLeave, tooltip: freqTooltip });
+    plots.time = new Plot($('pTime'), { crosshair: true, onPointer: timePointer, onLeave: timeLeave, tooltip: timeTooltip });
+  }
+
+  function updatePlots() {
+    const r = results;
+    if (!r.ok) {
+      const msg = !r.an.ok ? 'No result – see the message above.' : 'Check the settings above.';
+      Object.values(plots).forEach(p => p.setData({ message: msg }));
+      return;
+    }
+    const dB = state.gainMode === 'dB';
+    const fx = Array.from(r.omegas, fromOmega);
+    const g = Array.from(r.gain, v => (dB ? 20 * Math.log10(Math.max(v, 1e-300)) : Math.max(v, 1e-15)));
+    const xRange = [r.st.fMin, r.st.fMax];
+    const xTitle = `Frequency [${fUnitLabel()}]`;
+    const snapF = snapshot ? Array.from(snapshot.omegas, fromOmega) : null;
+    const curName = snapshot ? 'Current' : null;
+    const snapSeries = (x, y, key) => ({ x, y, key, color: C_SNAP, dash: [5, 3], width: 1.75, name: 'Snapshot', noRange: false });
+
+    const gs = [], ps = [], ns = [], ts = [];
+    if (snapshot) {
+      gs.push(snapSeries(snapF, Array.from(snapshot.gain, v => (dB ? 20 * Math.log10(Math.max(v, 1e-300)) : Math.max(v, 1e-15))), snapF));
+      ps.push(snapSeries(snapF, Array.from(snapshot.phase), snapF));
+      ns.push(snapSeries(Array.from(snapshot.re), Array.from(snapshot.im), snapF));
+      ts.push(snapSeries(Array.from(snapshot.tr.t), Array.from(snapshot.tr.vout), Array.from(snapshot.tr.t)));
+    }
+    gs.push({ x: fx, y: g, key: fx, color: C_CUR, name: curName });
+    ps.push({ x: fx, y: Array.from(r.phase), key: fx, color: C_CUR, name: curName });
+    ns.push({ x: Array.from(r.re), y: Array.from(r.im), key: fx, color: C_CUR, name: curName, arrows: true });
+    ts.unshift({ x: Array.from(r.tr.t), y: Array.from(r.tr.vin), key: Array.from(r.tr.t), color: C_IN, dash: [4, 4], width: 1.5, name: 'Input', noHover: false });
+    ts.push({ x: Array.from(r.tr.t), y: Array.from(r.tr.vout), key: Array.from(r.tr.t), color: C_CUR, name: 'Output' });
+
+    plots.gain.setData({ series: gs, xLog: true, yLog: !dB, xRange, xTitle, yTitle: dB ? 'Gain [dB]' : 'Gain |v_OUT / v_IN| [–]', legendLeft: true, legendBottom: true });
+    plots.phase.setData({ series: ps, xLog: true, xRange, xTitle, yTitle: 'Phase [°]', yPhase: true, zeroY: true, legendLeft: true, legendBottom: true });
+    const n = fx.length - 1;
+    plots.nyq.setData({
+      series: ns, equal: true, xTitle: 'Real part [–]', yTitle: 'Imaginary part [–]', zeroX: true, zeroY: true,
+      xInclude: [0], yInclude: [0],
+      markers: [
+        { x: r.re[0], y: r.im[0], shape: 'circle', color: C_CUR, label: `f min` },
+        { x: r.re[n], y: r.im[n], shape: 'square', fill: true, color: C_CUR, label: `f max` },
+      ],
+    });
+    plots.time.setData({ series: ts, xRange: [0, r.st.tWin], xTitle: 'Time [s]', yTitle: 'Velocity [m/s]', zeroY: true, yInclude: [0, 1] });
+    // keep hover state through updates
+    for (const p of [plots.gain, plots.phase, plots.nyq]) { p.hoverKey = hoverF; p.draw(); }
+  }
+
+  function renderMessages() {
+    const box = $('msgs');
+    box.replaceChildren();
+    const r = results;
+    r.an.errors.forEach(m => box.append(el('div', { class: 'msg err', text: m })));
+    r.st.errs.forEach(m => box.append(el('div', { class: 'msg err', text: m })));
+    r.an.warnings.forEach(m => box.append(el('div', { class: 'msg warn', text: m })));
+    box.style.display = box.childElementCount ? 'flex' : 'none';
+  }
+
+  /* ---- update loop ------------------------------------------------------------- */
+  let pending = false, needRows = false;
+  function changed(rebuildRows) {
+    needRows = needRows || rebuildRows;
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      if (needRows) { renderElements(); needRows = false; }
+      results = simulate();
+      renderDiagram(results.an);
+      renderMessages();
+      updatePlots();
+      $('csvF').disabled = $('csvT').disabled = $('snapBtn').disabled = !results.ok;
+      saveStored();
+    });
+  }
+
+  /* ---- controls --------------------------------------------------------------- */
+  function syncControls() {
+    for (const k of ['fMin', 'fMax', 'nPts', 'tWin']) $(k).value = state[k];
+    document.querySelectorAll('[data-funit]').forEach(b => b.setAttribute('aria-pressed', b.dataset.funit === state.fUnit));
+    document.querySelectorAll('[data-gain]').forEach(b => b.setAttribute('aria-pressed', b.dataset.gain === state.gainMode));
+    document.querySelectorAll('.fu').forEach(s => { s.textContent = fUnitLabel(); });
+  }
+
+  function download(name, text, mime) {
+    const blob = new Blob([text], { type: mime });
+    const a = el('a', { href: URL.createObjectURL(blob), download: name });
+    document.body.append(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+
+  function initControls() {
+    for (const k of ['fMin', 'fMax', 'nPts', 'tWin']) {
+      $(k).addEventListener('change', ev => { state[k] = ev.target.value.trim(); changed(false); });
+      $(k).addEventListener('keydown', ev => { if (ev.key === 'Enter') ev.target.blur(); });
+    }
+    document.querySelectorAll('[data-funit]').forEach(b => b.addEventListener('click', () => {
+      const u = b.dataset.funit;
+      if (u === state.fUnit) return;
+      const k = u === 'rad/s' ? 2 * Math.PI : 1 / (2 * Math.PI);
+      for (const f of ['fMin', 'fMax']) {
+        const v = Number(state[f]);
+        if (v > 0) state[f] = String(Number((v * k).toPrecision(4)));
+      }
+      state.fUnit = u;
+      syncControls(); changed(false);
+    }));
+    document.querySelectorAll('[data-gain]').forEach(b => b.addEventListener('click', () => {
+      state.gainMode = b.dataset.gain; syncControls(); changed(false);
+    }));
+    $('addBtn').addEventListener('click', () => {
+      if (state.elements.length >= MAX_EL) return;
+      state.elements.push({ type: 'D', a: IN, b: OUT, start: TYPES.D.def, logm: 0 });
+      changed(true);
+    });
+    $('snapBtn').addEventListener('click', () => {
+      if (!results || !results.ok) return;
+      const r = results;
+      snapshot = { omegas: r.omegas, gain: r.gain, phase: r.phase, re: r.re, im: r.im, tr: r.tr };
+      $('clearSnapBtn').disabled = false;
+      changed(false);
+    });
+    $('clearSnapBtn').addEventListener('click', () => { snapshot = null; $('clearSnapBtn').disabled = true; changed(false); });
+    $('csvF').addEventListener('click', () => {
+      const r = results; if (!r || !r.ok) return;
+      const u = fUnitLabel();
+      const lines = [`frequency_${u.replace('/', 'per')},omega_rad_per_s,gain_ratio,gain_dB,phase_deg,real,imag`];
+      for (let i = 0; i < r.omegas.length; i++) {
+        lines.push([fromOmega(r.omegas[i]), r.omegas[i], r.gain[i], 20 * Math.log10(r.gain[i]), r.phase[i], r.re[i], r.im[i]]
+          .map(v => (Number.isFinite(v) ? v.toPrecision(8) : '')).join(','));
+      }
+      download(`suspension_frequency_${stamp()}.csv`, lines.join('\n') + '\n', 'text/csv');
+    });
+    $('csvT').addEventListener('click', () => {
+      const r = results; if (!r || !r.ok) return;
+      const lines = ['time_s,v_in_m_per_s,v_out_m_per_s'];
+      for (let i = 0; i < r.tr.t.length; i++) lines.push([r.tr.t[i], r.tr.vin[i], r.tr.vout[i]].map(v => (Number.isFinite(v) ? v.toPrecision(8) : '')).join(','));
+      download(`suspension_time_${stamp()}.csv`, lines.join('\n') + '\n', 'text/csv');
+    });
+    $('saveBtn').addEventListener('click', () => {
+      const out = {
+        format: 'suspension-network', version: 1,
+        elements: state.elements.map(e => ({ type: e.type, a: NODES[e.a], b: NODES[e.b], start: e.start, logm: e.logm, value: value(e) })),
+        fUnit: state.fUnit, fMin: state.fMin, fMax: state.fMax, nPts: state.nPts, gainMode: state.gainMode, tWin: state.tWin,
+      };
+      download(`suspension_network_${stamp()}.json`, JSON.stringify(out, null, 2), 'application/json');
+    });
+    $('loadBtn').addEventListener('click', () => $('loadFile').click());
+    $('loadFile').addEventListener('change', ev => {
+      const f = ev.target.files && ev.target.files[0]; if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        let s = null;
+        try { s = sanitize(JSON.parse(rd.result)); } catch (e) { s = null; }
+        if (!s) { flash('That file is not a saved suspension network.'); return; }
+        state = s; syncControls(); changed(true); flash(`Loaded ${f.name}`);
+      };
+      rd.readAsText(f);
+      ev.target.value = '';
+    });
+    let armed = null;
+    $('resetBtn').addEventListener('click', ev => {
+      const b = ev.currentTarget;
+      if (!armed) {
+        b.textContent = 'Click again to reset'; b.classList.add('armed');
+        armed = setTimeout(() => { armed = null; b.textContent = 'Reset to defaults'; b.classList.remove('armed'); }, 3000);
+        return;
+      }
+      clearTimeout(armed); armed = null; b.textContent = 'Reset to defaults'; b.classList.remove('armed');
+      state = DEFAULTS(); syncControls(); changed(true);
+    });
+  }
+
+  function flash(text) {
+    const n = $('flash'); n.textContent = text; n.classList.add('show');
+    clearTimeout(flash.t); flash.t = setTimeout(() => n.classList.remove('show'), 2500);
+  }
+
+  /* ---- boot ------------------------------------------------------------------ */
+  initPlots();
+  initControls();
+  syncControls();
+  changed(true);
+})();
+
+</script>
+</body>
+</html>

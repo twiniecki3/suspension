@@ -1,0 +1,52 @@
+{
+  "format": "suspension-network",
+  "version": 1,
+  "elements": [
+    {
+      "type": "I",
+      "a": "IN",
+      "b": "N1",
+      "start": 22.8,
+      "logm": 0,
+      "value": 22.8
+    },
+    {
+      "type": "S",
+      "a": "IN",
+      "b": "N1",
+      "start": 90000,
+      "logm": 0,
+      "value": 90000
+    },
+    {
+      "type": "I",
+      "a": "OUT",
+      "b": "GND",
+      "start": 10,
+      "logm": 0,
+      "value": 10
+    },
+    {
+      "type": "D",
+      "a": "N1",
+      "b": "OUT",
+      "start": 537.6,
+      "logm": 0,
+      "value": 537.6
+    },
+    {
+      "type": "S",
+      "a": "N1",
+      "b": "OUT",
+      "start": 11250,
+      "logm": 0,
+      "value": 11250
+    }
+  ],
+  "fUnit": "rad/s",
+  "fMin": "10",
+  "fMax": "100",
+  "nPts": "1000",
+  "gainMode": "ratio",
+  "tWin": "2"
+}
